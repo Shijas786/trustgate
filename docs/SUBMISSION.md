@@ -6,7 +6,6 @@
 |---|---|
 | Project name | TrustGate |
 | Public repo | https://github.com/Shijas786/trustgate |
-| Live demo | (Render URL, once deployed) |
 | Demo video | 60 s screen recording: free badge check, trusted purchase, four refusals |
 | CCDExplorer | Agent registration and gated purchase links below |
 | Description | The sections below, from "What we built" to "Path to production" |
