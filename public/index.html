@@ -168,7 +168,7 @@ async function refresh(fromClick = false) {
   if (pending && !fromClick) return;
   const s = await (await fetch('api/state')).json();
   countTo($('sAllowed'), s.stats.allowed, Math.round); countTo($('sDenied'), s.stats.denied, Math.round); countTo($('sEarned'), s.stats.earnedMicroCcd, ccd);
-  const top = s.decisions[0], topKey = top ? top.at + '|' + top.label : null, isNew = loaded && top && topKey !== lastTop;
+  const top = s.decisions[0], topKey = top ? top.at + '|' + top.label : null, isNew = (loaded || fromClick) && top && topKey !== lastTop;
   $('chain').innerHTML =
     `<p class="kv"><span>Network</span> ${esc(s.network)} · <span>price</span> ${ccd(s.priceMicroCcd)} CCD · <span>cap</span> ${ccd(s.dailyCapMicroCcd)} CCD/agent/day</p>` +
     Object.entries(s.accounts).map(([n, a]) => `<p class="kv"><span>${n}</span> <a target="_blank" href="${a.explorer}">${short(a.address)}</a></p>`).join('') +
