@@ -110,9 +110,10 @@ const SC = [
 ];
 const REASONS = { badge_presented: 'No badge', registered: 'Not in the registry', active: 'Badge revoked', card_integrity: 'Agent Card does not match chain', badge_in_card: 'Card does not carry this badge', payer_is_agent_wallet: 'Payer is not the agent wallet', within_daily_cap: 'Daily cap reached', invalid_payment: 'Invalid payment', settlement_failed: 'Settlement failed', settlement_in_progress: 'Busy' };
 const $ = (id) => document.getElementById(id);
-let ac = null, muted = localStorage.tgMute === '1';
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+let ac = null, muted = store.get('tgMute') === '1';
 const syncMute = () => { $('mute').textContent = muted ? 'Sound off' : 'Sound on'; $('mute').setAttribute('aria-pressed', String(muted)); };
-$('mute').onclick = () => { muted = !muted; localStorage.tgMute = muted ? '1' : '0'; syncMute(); };
+$('mute').onclick = () => { muted = !muted; store.set('tgMute', muted ? '1' : '0'); syncMute(); };
 syncMute();
 function tone(freq, at, dur, type = 'sine', vol = 0.12, glideTo) {
   if (muted) return;
@@ -140,7 +141,7 @@ function countTo(el, value, fmt = (v) => v) {
   const step = (t) => { const k = Math.min(1, (t - t0) / 600), e = 1 - (1 - k) ** 3; el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
-let lastTop = null, pending = false;
+let lastTop = null, loaded = false, pending = false;
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const short = (s) => (s && s.length > 20 ? s.slice(0, 8) + '…' + s.slice(-6) : s);
 const ccd = (micro) => (Number(micro) / 1e6).toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -167,7 +168,7 @@ async function refresh(fromClick = false) {
   if (pending && !fromClick) return;
   const s = await (await fetch('api/state')).json();
   countTo($('sAllowed'), s.stats.allowed, Math.round); countTo($('sDenied'), s.stats.denied, Math.round); countTo($('sEarned'), s.stats.earnedMicroCcd, ccd);
-  const top = s.decisions[0], topKey = top ? top.at + '|' + top.label : null, isNew = lastTop !== null && topKey !== lastTop;
+  const top = s.decisions[0], topKey = top ? top.at + '|' + top.label : null, isNew = loaded && top && topKey !== lastTop;
   $('chain').innerHTML =
     `<p class="kv"><span>Network</span> ${esc(s.network)} · <span>price</span> ${ccd(s.priceMicroCcd)} CCD · <span>cap</span> ${ccd(s.dailyCapMicroCcd)} CCD/agent/day</p>` +
     Object.entries(s.accounts).map(([n, a]) => `<p class="kv"><span>${n}</span> <a target="_blank" href="${a.explorer}">${short(a.address)}</a></p>`).join('') +
@@ -181,11 +182,11 @@ async function refresh(fromClick = false) {
   if (isNew) {
     const items = [...document.querySelectorAll('.dec.fresh .checks li')];
     items.forEach((li, i) => { li.style.animationDelay = i * STEP + 's'; sfx.tick(i); });
-    const ok = top.outcome === 'allowed', n = items.length;
-    setTimeout(() => gate(ok ? 'open' : 'shut', ok ? 'ADMITTED · PAID ' + ccd(top.receipt?.amountMicroCcd ?? 0) + ' CCD' : 'REFUSED · NOT CHARGED'), n * STEP * 1000);
-    ok ? sfx.admit(n) : sfx.refuse(n);
-  } else if (!top) gate('', 'GATE CLOSED');
-  lastTop = topKey;
+    const ok = top.outcome === 'allowed', n = items.length, unconfirmed = top.charged === 'unconfirmed';
+    setTimeout(() => (ok ? gate('open', 'ADMITTED · PAID ' + ccd(top.receipt?.amountMicroCcd ?? 0) + ' CCD') : unconfirmed ? gate('', 'PAYMENT UNCONFIRMED') : gate('shut', 'REFUSED · NOT CHARGED')), n * STEP * 1000);
+    ok ? sfx.admit(n) : unconfirmed ? sfx.tick(n) : sfx.refuse(n);
+  } else if (fromClick || !top) gate('', 'GATE CLOSED');
+  lastTop = topKey; loaded = true;
 }
 const checkList = (checks) => `<ul class="checks">${(checks || []).map((c) => `<li class="${c.pass ? 'p' : 'f'}">${esc(c.label)} <code>${esc(c.detail)}</code></li>`).join('')}</ul>`;
 $('try').onsubmit = async (e) => {
